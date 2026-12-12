@@ -1,0 +1,72 @@
+### ============================================================
+### PARTE 3 · Reportes del administrador · extensión REST Client
+### Ejecuta las peticiones de ARRIBA HACIA ABAJO, UNA SOLA VEZ cada una.
+### Entre paréntesis, en cada título, está el código que debe responder.
+### Para que los reportes muestren datos, haz antes las Partes 1 y 2.
+###
+### Ajusta el rango de fechas de los reportes:
+###  - @desde y @hasta: deben cubrir los días donde hiciste pagos, ventas y reservas.
+### ============================================================
+
+@host = http://localhost:3000/api
+@desde = 2026-10-01
+@hasta = 2026-12-31
+
+@tokenAdmin = {{loginAdmin.response.body.$.token}}
+@tokenRecep = {{loginRecep.response.body.$.token}}
+
+###############  1. SESIONES  ###############
+
+### 1. Login de administrador (esperado: 200)
+# @name loginAdmin
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "admin@canchas.local", "contrasena": "Admin12345" }
+
+### 2. Login de recepcionista (esperado: 200)
+# @name loginRecep
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "recepcion@canchas.local", "contrasena": "Clave12345" }
+
+###############  2. REPORTES  ###############
+
+### 3. Resumen del día: reservas, asistencias, ingresos, cajas abiertas y stock bajo (esperado: 200)
+GET {{host}}/reportes/resumen
+Authorization: Bearer {{tokenAdmin}}
+
+### 4. Ocupación de cada cancha en el rango (esperado: 200)
+GET {{host}}/reportes/ocupacion?desde={{desde}}&hasta={{hasta}}
+Authorization: Bearer {{tokenAdmin}}
+
+### 5. Ingresos por método de pago y por día (esperado: 200)
+GET {{host}}/reportes/ingresos?desde={{desde}}&hasta={{hasta}}
+Authorization: Bearer {{tokenAdmin}}
+
+### 6. Clientes frecuentes: los 5 con más reservas (esperado: 200)
+GET {{host}}/reportes/clientes-frecuentes?desde={{desde}}&hasta={{hasta}}&limite=5
+Authorization: Bearer {{tokenAdmin}}
+
+### 7. Ocupación sin fechas: usa el mes en curso (esperado: 200)
+GET {{host}}/reportes/ocupacion
+Authorization: Bearer {{tokenAdmin}}
+
+###############  3. PERMISOS Y VALIDACIONES  ###############
+
+### 8. Recepción intenta ver los reportes: solo el administrador puede (esperado: 403)
+GET {{host}}/reportes/ingresos
+Authorization: Bearer {{tokenRecep}}
+
+### 9. Rango invertido: "hasta" anterior a "desde" (esperado: 400)
+GET {{host}}/reportes/ingresos?desde=2026-12-31&hasta=2026-10-01
+Authorization: Bearer {{tokenAdmin}}
+
+### 10. Fecha que no existe (esperado: 400)
+GET {{host}}/reportes/ocupacion?desde=2026-02-31&hasta=2026-03-10
+Authorization: Bearer {{tokenAdmin}}
+
+### 11. Rango de más de 366 días (esperado: 400)
+GET {{host}}/reportes/ingresos?desde=2024-01-01&hasta=2026-12-31
+Authorization: Bearer {{tokenAdmin}}

@@ -1,0 +1,223 @@
+### ============================================================
+### PARTE 1 · Reservas, pagos y asistencia con QR · extensión REST Client
+### Ejecuta las peticiones de ARRIBA HACIA ABAJO con "Send Request", UNA SOLA VEZ cada una.
+### Entre paréntesis, en cada título, está el código que debe responder.
+### Los tokens y los ids se guardan solos; no copies nada a mano.
+###
+### Antes de empezar, revisa estas dos fechas:
+###  - @fecha: un día futuro SIN reservas. Si repites todo el recorrido, cámbiala por otro día.
+###  - @hoy: la fecha de HOY en Colombia (solo para probar el QR).
+### ============================================================
+
+@host = http://localhost:3000/api
+@fecha = 2026-12-20
+@hoy = 2026-10-19
+
+@token = {{loginCliente.response.body.$.token}}
+@tokenAdmin = {{loginAdmin.response.body.$.token}}
+@tokenRecep = {{loginRecep.response.body.$.token}}
+@tokenEncargado = {{loginEncargado.response.body.$.token}}
+@reservaId = {{crearReserva.response.body.$.reserva.id}}
+@pagoId = {{iniciarPago.response.body.$.pago.id}}
+@reservaId2 = {{crearReserva2.response.body.$.reserva.id}}
+@reservaHoyId = {{reservaHoy.response.body.$.reserva.id}}
+@qr = {{pagoHoy.response.body.$.reserva.codigo_qr}}
+
+###############  1. USUARIOS Y SESIÓN  ###############
+
+### 1. Salud (esperado: 200)
+GET {{host}}/salud
+
+### 2. Registro de cliente; si ya existe responde 409 y es normal (esperado: 201/409)
+POST {{host}}/auth/registro
+Content-Type: application/json
+
+{ "nombre": "Ana Pérez", "correo": "ana@test.com", "telefono": "3001234567", "contrasena": "Clave12345", "acepta_politicas": true }
+
+### 3. Login de cliente (esperado: 200)
+# @name loginCliente
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "ana@test.com", "contrasena": "Clave12345" }
+
+### 4. Login de administrador (esperado: 200)
+# @name loginAdmin
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "admin@canchas.local", "contrasena": "Admin12345" }
+
+### 5. Login de recepcionista (esperado: 200)
+# @name loginRecep
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "recepcion@canchas.local", "contrasena": "Clave12345" }
+
+### 6. Login de encargado (esperado: 200)
+# @name loginEncargado
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "encargado@canchas.local", "contrasena": "Clave12345" }
+
+### 7. Perfil del cliente (esperado: 200)
+GET {{host}}/auth/perfil
+Authorization: Bearer {{token}}
+
+###############  2. CANCHAS Y RESERVAS  ###############
+
+### 8. Listar canchas (esperado: 200)
+GET {{host}}/canchas
+
+### 9. Disponibilidad de la cancha 1 (esperado: 200)
+GET {{host}}/canchas/1/disponibilidad?fecha={{fecha}}
+
+### 10. Crear reserva: el cliente reserva de 19:00 a 20:00 (esperado: 201)
+# @name crearReserva
+POST {{host}}/reservas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "cancha_id": 1, "fecha": "{{fecha}}", "hora_inicio": "19:00", "hora_fin": "20:00" }
+
+### 11. Repetir la misma reserva: cruce de horario (esperado: 409)
+POST {{host}}/reservas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "cancha_id": 1, "fecha": "{{fecha}}", "hora_inicio": "19:00", "hora_fin": "20:00" }
+
+### 12. Crear cancha como cliente: sin permiso (esperado: 403)
+POST {{host}}/canchas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nombre": "Cancha 3", "tipo": "futbol8" }
+
+###############  3. PAGO EN LÍNEA (cliente)  ###############
+
+### 13. El cliente inicia el pago con tarjeta: queda pendiente (esperado: 201)
+# @name iniciarPago
+POST {{host}}/pagos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "reserva_id": {{reservaId}}, "metodo": "tarjeta" }
+
+### 14. El cliente intenta pagar con efectivo: en línea no se permite (esperado: 400)
+POST {{host}}/pagos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "reserva_id": {{reservaId}}, "metodo": "efectivo" }
+
+### 15. SOLO DESARROLLO: simular que Wompi aprobó el pago; la reserva queda confirmada con su QR (esperado: 200)
+POST {{host}}/pagos/{{pagoId}}/simular
+Authorization: Bearer {{token}}
+
+### 16. Ver los pagos y el saldo de la reserva (esperado: 200)
+GET {{host}}/pagos/reserva/{{reservaId}}
+Authorization: Bearer {{token}}
+
+### 17. Mis reservas: ya aparece confirmada con su codigo_qr (esperado: 200)
+GET {{host}}/reservas/mias
+Authorization: Bearer {{token}}
+
+###############  4. CAJA Y ABONO MÍNIMO (recepción)  ###############
+
+### 18. Crear otra reserva de 20:00 a 21:00, vale 80000 (esperado: 201)
+# @name crearReserva2
+POST {{host}}/reservas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "cancha_id": 1, "fecha": "{{fecha}}", "hora_inicio": "20:00", "hora_fin": "21:00" }
+
+### 19. Recepción abre su caja con 50000 de base; si ya la tenía abierta responde 409 y es normal (esperado: 201/409)
+POST {{host}}/cajas/abrir
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{ "monto_inicial": 50000 }
+
+### 20. Abono en efectivo de 20000 (25 %): la reserva sigue pendiente (esperado: 201)
+POST {{host}}/pagos
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{ "reserva_id": {{reservaId2}}, "metodo": "efectivo", "valor": 20000 }
+
+### 21. Otro abono de 20000 (llega al 50 %): la reserva pasa a confirmada y recibe su QR (esperado: 201)
+POST {{host}}/pagos
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{ "reserva_id": {{reservaId2}}, "metodo": "efectivo", "valor": 20000 }
+
+### 22. Intentar pagar más que el saldo (esperado: 400)
+POST {{host}}/pagos
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{ "reserva_id": {{reservaId2}}, "metodo": "efectivo", "valor": 999999 }
+
+###############  5. ASISTENCIA CON QR  ###############
+
+### 23. Reserva para HOY: cancha 2, de 20:00 a 21:00 (esperado: 201)
+# @name reservaHoy
+POST {{host}}/reservas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "cancha_id": 2, "fecha": "{{hoy}}", "hora_inicio": "20:00", "hora_fin": "21:00" }
+
+### 24. Recepción cobra el valor completo: queda confirmada y devuelve el QR (esperado: 201)
+# @name pagoHoy
+POST {{host}}/pagos
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{ "reserva_id": {{reservaHoyId}}, "metodo": "efectivo" }
+
+### 25. El cliente intenta escanear: solo el personal puede (esperado: 403)
+POST {{host}}/asistencias/qr
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "codigo_qr": "{{qr}}" }
+
+### 26. El encargado escanea el QR: queda registrada la asistencia (esperado: 201)
+POST {{host}}/asistencias/qr
+Authorization: Bearer {{tokenEncargado}}
+Content-Type: application/json
+
+{ "codigo_qr": "{{qr}}" }
+
+### 27. Escanear de nuevo: ya estaba registrada (esperado: 409)
+POST {{host}}/asistencias/qr
+Authorization: Bearer {{tokenEncargado}}
+Content-Type: application/json
+
+{ "codigo_qr": "{{qr}}" }
+
+### 28. Inasistencia de una reserva que aún no termina (esperado: 400)
+POST {{host}}/asistencias/inasistencia
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{ "reserva_id": {{reservaId}} }
+
+###############  6. ADMINISTRACIÓN Y CANCELACIÓN  ###############
+
+### 29. Crear cancha como administrador (esperado: 201)
+POST {{host}}/canchas
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "nombre": "Cancha 3", "tipo": "futbol8", "descripcion": "Sintética grande" }
+
+### 30. Cancelar la reserva de las 20:00 como cliente: faltan más de 24 horas (esperado: 200)
+PATCH {{host}}/reservas/{{reservaId2}}/cancelar
+Authorization: Bearer {{token}}

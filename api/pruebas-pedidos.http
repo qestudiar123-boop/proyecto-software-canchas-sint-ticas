@@ -1,0 +1,179 @@
+### ============================================================
+### PARTE 5 · Pedidos de productos durante la reserva · extensión REST Client
+### Ejecuta las peticiones de ARRIBA HACIA ABAJO, UNA SOLA VEZ cada una.
+### Entre paréntesis, en cada título, está el código que debe responder.
+###
+### Tres líneas para revisar antes de empezar:
+###  - ANTES DE EMPEZAR: corre "npm run seed" en la carpeta api (crea los productos de la tienda).
+###  - @hoy: la fecha de HOY en Colombia (los pedidos solo se hacen el día de la reserva).
+###  - @horaInicio y @horaFin: una hora de hoy que TODAVÍA NO HAYA TERMINADO.
+###    Debe estar entre 06:00 y 23:00 y ser de una hora, por ejemplo 22:00 a 23:00.
+###    Si repites el recorrido, usa otra hora libre.
+### ============================================================
+
+@host = http://localhost:3000/api
+@hoy = 2026-10-21
+@horaInicio = 22:00
+@horaFin = 23:00
+
+@token = {{loginCliente.response.body.$.token}}
+@tokenAdmin = {{loginAdmin.response.body.$.token}}
+@tokenRecep = {{loginRecep.response.body.$.token}}
+@productoAgua = {{buscarAgua.response.body.$[0].id}}
+@productoPapas = {{buscarPapas.response.body.$[0].id}}
+@productoPetos = {{buscarPetos.response.body.$[0].id}}
+@reservaId = {{crearReserva.response.body.$.reserva.id}}
+@pedidoId = {{crearPedido.response.body.$.pedido.id}}
+@pedidoId2 = {{crearPedido2.response.body.$.pedido.id}}
+
+###############  1. SESIONES  ###############
+
+### 1. Registro de cliente; si ya existe responde 409 y es normal (esperado: 201/409)
+POST {{host}}/auth/registro
+Content-Type: application/json
+
+{ "nombre": "Ana Pérez", "correo": "ana@test.com", "telefono": "3001234567", "contrasena": "Clave12345", "acepta_politicas": true }
+
+### 2. Login de cliente (esperado: 200)
+# @name loginCliente
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "ana@test.com", "contrasena": "Clave12345" }
+
+### 3. Login de administrador (esperado: 200)
+# @name loginAdmin
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "admin@canchas.local", "contrasena": "Admin12345" }
+
+### 4. Login de recepcionista (esperado: 200)
+# @name loginRecep
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "recepcion@canchas.local", "contrasena": "Clave12345" }
+
+### 5. Recepción abre su caja; si ya la tenía abierta responde 409 y es normal (esperado: 201/409)
+POST {{host}}/cajas/abrir
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{ "monto_inicial": 50000 }
+
+###############  2. LA TIENDA  ###############
+
+### 6. El administrador busca el producto "Agua 600 ml" (categoría Bebidas) y guarda su id (esperado: 200)
+# @name buscarAgua
+GET {{host}}/productos?nombre=Agua%20600%20ml
+Authorization: Bearer {{tokenAdmin}}
+
+### 7. Busca "Papas de paquete" (categoría Snacks) (esperado: 200)
+# @name buscarPapas
+GET {{host}}/productos?nombre=Papas%20de%20paquete
+Authorization: Bearer {{tokenAdmin}}
+
+### 8. Busca "Juego de petos" (categoría Alquiler) (esperado: 200)
+# @name buscarPetos
+GET {{host}}/productos?nombre=Juego%20de%20petos
+Authorization: Bearer {{tokenAdmin}}
+
+### 9. El catálogo es público: lo ve cualquiera, sin iniciar sesión (esperado: 200)
+GET {{host}}/productos/catalogo
+
+###############  3. PEDIR DURANTE LA RESERVA  ###############
+
+### 10. El cliente reserva una hora de hoy en la cancha 2 (esperado: 201)
+# @name crearReserva
+POST {{host}}/reservas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "cancha_id": 2, "fecha": "{{hoy}}", "hora_inicio": "{{horaInicio}}", "hora_fin": "{{horaFin}}" }
+
+### 11. Pedir con la reserva todavía pendiente de pago (esperado: 400)
+POST {{host}}/pedidos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "reserva_id": {{reservaId}}, "items": [ { "producto_id": {{productoAgua}}, "cantidad": 1 } ] }
+
+### 12. Recepción cobra la reserva en caja y queda confirmada (esperado: 201)
+POST {{host}}/pagos
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{ "reserva_id": {{reservaId}}, "metodo": "efectivo" }
+
+### 13. El cliente pide 2 aguas y 1 paquete de papas, con una nota (esperado: 201)
+# @name crearPedido
+POST {{host}}/pedidos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "reserva_id": {{reservaId}}, "items": [ { "producto_id": {{productoAgua}}, "cantidad": 2 }, { "producto_id": {{productoPapas}}, "cantidad": 1 } ], "nota": "Las aguas bien frías" }
+
+### 14. Pedir más papas de las que hay en la tienda (esperado: 409)
+POST {{host}}/pedidos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "reserva_id": {{reservaId}}, "items": [ { "producto_id": {{productoPapas}}, "cantidad": 50 } ] }
+
+### 15. Pedir sin productos (esperado: 400)
+POST {{host}}/pedidos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "reserva_id": {{reservaId}}, "items": [] }
+
+### 16. Mis pedidos (esperado: 200)
+GET {{host}}/pedidos/mios
+Authorization: Bearer {{token}}
+
+### 17. El cliente intenta ver los pedidos de todos: solo el personal puede (esperado: 403)
+GET {{host}}/pedidos
+Authorization: Bearer {{token}}
+
+### 18. Un segundo pedido: alquilar un juego de petos (esperado: 201)
+# @name crearPedido2
+POST {{host}}/pedidos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "reserva_id": {{reservaId}}, "items": [ { "producto_id": {{productoPetos}}, "cantidad": 1 } ] }
+
+### 19. El cliente se arrepiente y cancela ese segundo pedido; el producto vuelve al inventario (esperado: 200)
+PATCH {{host}}/pedidos/{{pedidoId2}}/cancelar
+Authorization: Bearer {{token}}
+
+### 20. Cancelarlo otra vez (esperado: 400)
+PATCH {{host}}/pedidos/{{pedidoId2}}/cancelar
+Authorization: Bearer {{token}}
+
+###############  4. RECEPCIÓN ENTREGA Y COBRA  ###############
+
+### 21. Recepción ve los pedidos pendientes, ordenados por hora de la reserva (esperado: 200)
+GET {{host}}/pedidos?estado=pendiente
+Authorization: Bearer {{tokenRecep}}
+
+### 22. Recepción entrega el pedido: se cobra y queda registrado en su caja (esperado: 200)
+PATCH {{host}}/pedidos/{{pedidoId}}/entregar
+Authorization: Bearer {{tokenRecep}}
+
+### 23. Entregarlo otra vez (esperado: 400)
+PATCH {{host}}/pedidos/{{pedidoId}}/entregar
+Authorization: Bearer {{tokenRecep}}
+
+### 24. El cliente intenta cancelar un pedido que ya se entregó (esperado: 400)
+PATCH {{host}}/pedidos/{{pedidoId}}/cancelar
+Authorization: Bearer {{token}}
+
+### 25. El resumen de la caja de recepción ya incluye el pedido entre las ventas de productos (esperado: 200)
+GET {{host}}/cajas/actual
+Authorization: Bearer {{tokenRecep}}
+
+### 26. Los pedidos entregados también quedan consultables (esperado: 200)
+GET {{host}}/pedidos?estado=entregado
+Authorization: Bearer {{tokenAdmin}}

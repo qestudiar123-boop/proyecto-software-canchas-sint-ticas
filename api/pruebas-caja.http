@@ -1,0 +1,202 @@
+### ============================================================
+### PARTE 2 · Inventario, ventas y caja · extensión REST Client
+### Ejecuta las peticiones de ARRIBA HACIA ABAJO, UNA SOLA VEZ cada una.
+### Entre paréntesis, en cada título, está el código que debe responder.
+### Esta parte es independiente de la Parte 1: tiene sus propios inicios de sesión.
+###
+### ANTES DE EMPEZAR: corre "npm run seed" en la carpeta api. Esta parte usa los
+### productos de demostración (Agua 600 ml y Gatorade) que el seed crea.
+### ============================================================
+
+@host = http://localhost:3000/api
+
+@token = {{loginCliente.response.body.$.token}}
+@tokenAdmin = {{loginAdmin.response.body.$.token}}
+@tokenRecep = {{loginRecep.response.body.$.token}}
+@productoId = {{buscarAgua.response.body.$[0].id}}
+@productoId2 = {{buscarGatorade.response.body.$[0].id}}
+@ventaId = {{crearVenta.response.body.$.venta.id}}
+@cajaCerradaId = {{cierre.response.body.$.caja.id}}
+
+###############  1. SESIONES  ###############
+
+### 1. Registro de cliente; si ya existe responde 409 y es normal (esperado: 201/409)
+POST {{host}}/auth/registro
+Content-Type: application/json
+
+{ "nombre": "Ana Pérez", "correo": "ana@test.com", "telefono": "3001234567", "contrasena": "Clave12345", "acepta_politicas": true }
+
+### 2. Login de cliente (esperado: 200)
+# @name loginCliente
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "ana@test.com", "contrasena": "Clave12345" }
+
+### 3. Login de administrador (esperado: 200)
+# @name loginAdmin
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "admin@canchas.local", "contrasena": "Admin12345" }
+
+### 4. Login de recepcionista (esperado: 200)
+# @name loginRecep
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "recepcion@canchas.local", "contrasena": "Clave12345" }
+
+###############  2. CAJA E INVENTARIO  ###############
+
+### 5. Recepción abre su caja con 50000 de base; si ya la tenía abierta responde 409 y es normal (esperado: 201/409)
+POST {{host}}/cajas/abrir
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{ "monto_inicial": 50000 }
+
+### 6. Las categorías permitidas para los productos; es público (esperado: 200)
+GET {{host}}/productos/categorias
+
+### 7. El administrador busca el producto "Agua 600 ml" y guarda su id (esperado: 200)
+# @name buscarAgua
+GET {{host}}/productos?nombre=Agua%20600%20ml
+Authorization: Bearer {{tokenAdmin}}
+
+### 8. Busca el producto "Gatorade" (esperado: 200)
+# @name buscarGatorade
+GET {{host}}/productos?nombre=Gatorade
+Authorization: Bearer {{tokenAdmin}}
+
+### 9. Crea un producto nuevo; la primera vez responde 201 y las siguientes 409 porque ya existe (esperado: 201/409)
+POST {{host}}/productos
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "nombre": "Barra de proteína", "categoria": "Snacks", "precio": 4500, "stock": 15 }
+
+### 10. Crearlo otra vez, aunque cambie una mayúscula: el nombre no se puede repetir (esperado: 409)
+POST {{host}}/productos
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "nombre": "BARRA de proteína", "categoria": "Snacks", "precio": 4500, "stock": 15 }
+
+### 11. Crear un producto sin categoría (esperado: 400)
+POST {{host}}/productos
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "nombre": "Producto sin categoría", "precio": 1000, "stock": 5 }
+
+### 12. Crear un producto con una categoría que no existe (esperado: 400)
+POST {{host}}/productos
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "nombre": "Producto raro", "categoria": "General", "precio": 1000, "stock": 5 }
+
+### 13. El cliente intenta crear un producto: sin permiso (esperado: 403)
+POST {{host}}/productos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nombre": "Pirata", "categoria": "Otros", "precio": 1000, "stock": 1 }
+
+### 14. Recepción lista los productos, ordenados por categoría (esperado: 200)
+GET {{host}}/productos
+Authorization: Bearer {{tokenRecep}}
+
+### 15. Recepción repone 10 unidades de agua (esperado: 200)
+PATCH {{host}}/productos/{{productoId}}/stock
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{ "cantidad": 10 }
+
+### 16. Restar más unidades de las que hay: el stock no puede quedar negativo (esperado: 409)
+PATCH {{host}}/productos/{{productoId}}/stock
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{ "cantidad": -9999 }
+
+###############  3. VENTAS  ###############
+
+### 17. Recepción vende 2 aguas y 1 Gatorade (esperado: 201)
+# @name crearVenta
+POST {{host}}/ventas
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{ "items": [ { "producto_id": {{productoId}}, "cantidad": 2 }, { "producto_id": {{productoId2}}, "cantidad": 1 } ] }
+
+### 18. Vender más de lo que hay en stock (esperado: 409)
+POST {{host}}/ventas
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{ "items": [ { "producto_id": {{productoId2}}, "cantidad": 9999 } ] }
+
+### 19. Detalle de la venta (esperado: 200)
+GET {{host}}/ventas/{{ventaId}}
+Authorization: Bearer {{tokenRecep}}
+
+### 20. Ventas de mi caja abierta (esperado: 200)
+GET {{host}}/ventas
+Authorization: Bearer {{tokenRecep}}
+
+### 21. El administrador cambia el precio del agua a 3500; las ventas ya hechas no cambian (esperado: 200)
+PUT {{host}}/productos/{{productoId}}
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "precio": 3500 }
+
+### 22. Cambiarle el nombre a uno que ya existe (esperado: 409)
+PUT {{host}}/productos/{{productoId}}
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "nombre": "gatorade" }
+
+###############  4. CIERRE DE CAJA  ###############
+
+### 23. Resumen de mi caja abierta: base, pagos de reservas, ventas y efectivo esperado (esperado: 200)
+GET {{host}}/cajas/actual
+Authorization: Bearer {{tokenRecep}}
+
+### 24. Cerrar la caja. Para cerrar con lo que contaste, agrega "monto_contado": 123000 (esperado: 200)
+# @name cierre
+POST {{host}}/cajas/cerrar
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{}
+
+### 25. Cerrar otra vez: ya no hay caja abierta (esperado: 409)
+POST {{host}}/cajas/cerrar
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{}
+
+### 26. Vender con la caja cerrada (esperado: 409)
+POST {{host}}/ventas
+Authorization: Bearer {{tokenRecep}}
+Content-Type: application/json
+
+{ "items": [ { "producto_id": {{productoId}}, "cantidad": 1 } ] }
+
+### 27. Resumen de la caja que se acaba de cerrar (esperado: 200)
+GET {{host}}/cajas/{{cajaCerradaId}}/resumen
+Authorization: Bearer {{tokenRecep}}
+
+### 28. El administrador lista todas las cajas (esperado: 200)
+GET {{host}}/cajas
+Authorization: Bearer {{tokenAdmin}}
+
+### 29. Eliminar un producto que ya tiene ventas: no se permite (esperado: 409)
+DELETE {{host}}/productos/{{productoId}}
+Authorization: Bearer {{tokenAdmin}}

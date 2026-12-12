@@ -1,0 +1,27 @@
+{
+  "name": "escritorio",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "electron": "electron .",
+    "desktop": "concurrently -k \"npx vite --port 5175 --bypass-lock\" \"npx wait-on http://localhost:5175 && npx electron .\""
+  },
+  "dependencies": {
+    "axios": "^1.22.0",
+    "lucide-react": "^1.89.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.0",
+    "concurrently": "^9.2.5",
+    "electron": "^41.7.1",
+    "vite": "^8.4.0",
+    "wait-on": "^9.5.1"
+  }
+}

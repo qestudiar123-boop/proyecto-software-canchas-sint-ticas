@@ -1,0 +1,272 @@
+### ============================================================
+### PARTE 4 · Tarifas y usuarios (administrador) · extensión REST Client
+### Ejecuta las peticiones de ARRIBA HACIA ABAJO, UNA SOLA VEZ cada una.
+### Entre paréntesis, en cada título, está el código que debe responder.
+### Esta parte es independiente de las anteriores: tiene sus propios inicios de sesión.
+###
+### Dos líneas para revisar antes de empezar:
+###  - @fecha: debe ser un SÁBADO futuro (la reserva de prueba usa las tarifas de fin de semana).
+###  - @correoNuevo: si repites todo el recorrido, cámbialo por otro correo (por ejemplo pedro2@canchas.local).
+### ============================================================
+
+@host = http://localhost:3000/api
+@fecha = 2026-12-26
+@correoNuevo = pedro1@canchas.local
+
+@token = {{loginCliente.response.body.$.token}}
+@tokenAdmin = {{loginAdmin.response.body.$.token}}
+@tokenNuevo = {{loginNuevo.response.body.$.token}}
+@tokenNuevo2 = {{loginNuevo2.response.body.$.token}}
+@canchaId = {{crearCancha.response.body.$.id}}
+@tarifaId = {{crearTarifas.response.body.$.tarifas[0].id}}
+@usuarioId = {{crearUsuario.response.body.$.usuario.id}}
+@adminId = {{perfilAdmin.response.body.$.id}}
+
+###############  1. SESIONES  ###############
+
+### 1. Registro de cliente; si ya existe responde 409 y es normal (esperado: 201/409)
+POST {{host}}/auth/registro
+Content-Type: application/json
+
+{ "nombre": "Ana Pérez", "correo": "ana@test.com", "telefono": "3001234567", "contrasena": "Clave12345", "acepta_politicas": true }
+
+### 2. Login de cliente (esperado: 200)
+# @name loginCliente
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "ana@test.com", "contrasena": "Clave12345" }
+
+### 3. Login de administrador (esperado: 200)
+# @name loginAdmin
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "admin@canchas.local", "contrasena": "Admin12345" }
+
+### 4. Perfil del administrador: aquí se guarda su id (esperado: 200)
+# @name perfilAdmin
+GET {{host}}/auth/perfil
+Authorization: Bearer {{tokenAdmin}}
+
+###############  2. TARIFAS  ###############
+
+### 5. El administrador crea una cancha nueva (esperado: 201)
+# @name crearCancha
+POST {{host}}/canchas
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "nombre": "Cancha Nueva", "tipo": "futbol7", "descripcion": "Recién construida" }
+
+### 6. El cliente intenta reservarla: todavía no tiene tarifas (esperado: 400)
+POST {{host}}/reservas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "cancha_id": {{canchaId}}, "fecha": "{{fecha}}", "hora_inicio": "19:00", "hora_fin": "20:00" }
+
+### 7. El cliente intenta crear una tarifa: sin permiso (esperado: 403)
+POST {{host}}/canchas/{{canchaId}}/tarifas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dias": [1], "hora_inicio": "06:00", "hora_fin": "18:00", "valor": 50000 }
+
+### 8. Tarifa de lunes a viernes, de 06:00 a 18:00, a 50000 la hora (esperado: 201)
+# @name crearTarifas
+POST {{host}}/canchas/{{canchaId}}/tarifas
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "dias": [1, 2, 3, 4, 5], "hora_inicio": "06:00", "hora_fin": "18:00", "valor": 50000 }
+
+### 9. Tarifa de sábado y domingo, de 06:00 a 23:00, a 70000 la hora (esperado: 201)
+POST {{host}}/canchas/{{canchaId}}/tarifas
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "dias": [6, 7], "hora_inicio": "06:00", "hora_fin": "23:00", "valor": 70000 }
+
+### 10. Una franja que se cruza con la de lunes a viernes: no se guarda ninguna (esperado: 409)
+POST {{host}}/canchas/{{canchaId}}/tarifas
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "dias": [1, 2], "hora_inicio": "10:00", "hora_fin": "12:00", "valor": 40000 }
+
+### 11. Hora de fin anterior a la de inicio (esperado: 400)
+POST {{host}}/canchas/{{canchaId}}/tarifas
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "dias": [1], "hora_inicio": "10:00", "hora_fin": "09:00", "valor": 40000 }
+
+### 12. Día de la semana que no existe (esperado: 400)
+POST {{host}}/canchas/{{canchaId}}/tarifas
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "dias": [8], "hora_inicio": "06:00", "hora_fin": "18:00", "valor": 40000 }
+
+### 13. Ver las tarifas de la cancha; es público, el cliente también puede (esperado: 200)
+GET {{host}}/canchas/{{canchaId}}/tarifas
+
+### 14. Subir el valor de la primera tarifa a 55000 (esperado: 200)
+PUT {{host}}/tarifas/{{tarifaId}}
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "valor": 55000 }
+
+### 15. Eliminar esa tarifa (esperado: 200)
+DELETE {{host}}/tarifas/{{tarifaId}}
+Authorization: Bearer {{tokenAdmin}}
+
+### 16. Eliminarla otra vez: ya no existe (esperado: 404)
+DELETE {{host}}/tarifas/{{tarifaId}}
+Authorization: Bearer {{tokenAdmin}}
+
+### 17. Ahora sí: el cliente reserva la cancha nueva el sábado de 19:00 a 20:00; vale 70000 (esperado: 201)
+POST {{host}}/reservas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "cancha_id": {{canchaId}}, "fecha": "{{fecha}}", "hora_inicio": "19:00", "hora_fin": "20:00" }
+
+###############  3. USUARIOS  ###############
+
+### 18. Listar los roles disponibles (esperado: 200)
+GET {{host}}/usuarios/roles
+Authorization: Bearer {{tokenAdmin}}
+
+### 19. Crear un recepcionista nuevo (esperado: 201)
+# @name crearUsuario
+POST {{host}}/usuarios
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "nombre": "Pedro Personal", "correo": "{{correoNuevo}}", "telefono": "3109876543", "contrasena": "ClavePedro1", "rol": "recepcionista" }
+
+### 20. El cliente intenta crear un usuario: sin permiso (esperado: 403)
+POST {{host}}/usuarios
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nombre": "Intruso", "correo": "intruso@canchas.local", "contrasena": "ClaveIntruso1", "rol": "administrador" }
+
+### 21. Crear otro usuario con el mismo correo (esperado: 409)
+POST {{host}}/usuarios
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "nombre": "Otro Pedro", "correo": "{{correoNuevo}}", "contrasena": "ClavePedro2", "rol": "cliente" }
+
+### 22. Crear un usuario con un rol que no existe (esperado: 400)
+POST {{host}}/usuarios
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "nombre": "Sin Rol", "correo": "sinrol@canchas.local", "contrasena": "ClaveSinRol1", "rol": "jefe" }
+
+### 23. El usuario nuevo inicia sesión (esperado: 200)
+# @name loginNuevo
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "{{correoNuevo}}", "contrasena": "ClavePedro1" }
+
+### 24. Como recepcionista puede ver los productos (esperado: 200)
+GET {{host}}/productos
+Authorization: Bearer {{tokenNuevo}}
+
+### 25. El administrador le cambia el rol a encargado (esperado: 200)
+PUT {{host}}/usuarios/{{usuarioId}}
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "rol": "encargado" }
+
+### 26. Con su MISMO token, ya sin rol de recepción, no puede ver los productos: el cambio es inmediato (esperado: 403)
+GET {{host}}/productos
+Authorization: Bearer {{tokenNuevo}}
+
+### 27. El administrador desactiva la cuenta (esperado: 200)
+PATCH {{host}}/usuarios/{{usuarioId}}/estado
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "estado": false }
+
+### 28. Con su token todavía vigente, ya no puede usar el sistema (esperado: 401)
+GET {{host}}/auth/perfil
+Authorization: Bearer {{tokenNuevo}}
+
+### 29. Tampoco puede iniciar sesión de nuevo (esperado: 403)
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "{{correoNuevo}}", "contrasena": "ClavePedro1" }
+
+### 30. El administrador reactiva la cuenta (esperado: 200)
+PATCH {{host}}/usuarios/{{usuarioId}}/estado
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "estado": true }
+
+### 31. El administrador restablece su contraseña a NuevaClave99 (esperado: 200)
+PATCH {{host}}/usuarios/{{usuarioId}}/contrasena
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "contrasena": "NuevaClave99" }
+
+### 32. La contraseña anterior ya no sirve (esperado: 401)
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "{{correoNuevo}}", "contrasena": "ClavePedro1" }
+
+### 33. Inicia sesión con la nueva (esperado: 200)
+# @name loginNuevo2
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "correo": "{{correoNuevo}}", "contrasena": "NuevaClave99" }
+
+### 34. El usuario cambia su propia contraseña (esperado: 200)
+PATCH {{host}}/auth/contrasena
+Authorization: Bearer {{tokenNuevo2}}
+Content-Type: application/json
+
+{ "contrasena_actual": "NuevaClave99", "contrasena_nueva": "OtraClave123" }
+
+### 35. Cambiarla con la contraseña actual equivocada (esperado: 401)
+PATCH {{host}}/auth/contrasena
+Authorization: Bearer {{tokenNuevo2}}
+Content-Type: application/json
+
+{ "contrasena_actual": "equivocada", "contrasena_nueva": "OtraClave456" }
+
+### 36. El administrador intenta desactivar su propia cuenta (esperado: 400)
+PATCH {{host}}/usuarios/{{adminId}}/estado
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "estado": false }
+
+### 37. El administrador intenta quitarse su propio rol (esperado: 400)
+PUT {{host}}/usuarios/{{adminId}}
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "rol": "cliente" }
+
+### 38. Buscar al usuario nuevo por correo y rol (esperado: 200)
+GET {{host}}/usuarios?rol=encargado&buscar={{correoNuevo}}
+Authorization: Bearer {{tokenAdmin}}
+
+### 39. Listar usuarios con un límite inválido (esperado: 400)
+GET {{host}}/usuarios?limite=0
+Authorization: Bearer {{tokenAdmin}}
